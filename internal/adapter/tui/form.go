@@ -36,7 +36,7 @@ type bookForm struct {
 	pendingID     string
 }
 
-func newBookForm(mode formMode) bookForm {
+func newBookForm(mode formMode, sessionUserID string) bookForm {
 	f := bookForm{mode: mode}
 
 	switch mode {
@@ -55,14 +55,14 @@ func newBookForm(mode formMode) bookForm {
 		}
 	case formBorrow:
 		f.labels = []string{"User ID", "Book ID", "Loan days (default 14)"}
-		defaults := []string{"alice", "1", "14"}
+		defaults := []string{sessionUserID, "1", "14"}
 		f.inputs = make([]textinput.Model, len(f.labels))
 		for i := range f.inputs {
 			f.inputs[i] = newInput(f.labels[i], defaults[i])
 		}
 	case formReturn:
 		f.labels = []string{"User ID", "Book ID"}
-		defaults := []string{"alice", "1"}
+		defaults := []string{sessionUserID, "1"}
 		f.inputs = make([]textinput.Model, len(f.labels))
 		for i := range f.inputs {
 			f.inputs[i] = newInput(f.labels[i], defaults[i])

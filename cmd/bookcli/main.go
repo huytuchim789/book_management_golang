@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
 
@@ -20,6 +21,7 @@ func main() {
 	users := usecase.NewUserService(userRepo, loanRepo, bookRepo, nil)
 
 	seedDemo(books, users)
+	sessionUserID := startSession(users)
 
 	args := os.Args[1:]
 	if len(args) > 0 && args[0] == "--cli" {
@@ -30,9 +32,21 @@ func main() {
 		return
 	}
 
-	if err := tui.Run(books, users); err != nil {
+	if err := tui.Run(books, users, sessionUserID); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func startSession(users *usecase.UserService) string {
+	user, err := domain.NewUser()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if _, err := users.RegisterUser(user.UUID()); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("Session user ID:", user.UUID())
+	return user.UUID()
 }
 
 func seedDemo(books *usecase.BookService, users *usecase.UserService) {

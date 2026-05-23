@@ -79,6 +79,12 @@ func RenderStats(bookCount, loanCount int) string {
 	return statStyle.Render(fmt.Sprintf("%d books in library  ·  %d active loans", bookCount, loanCount))
 }
 
+func RenderSessionUser(id string) string {
+	return lipgloss.NewStyle().
+		Foreground(lipgloss.Color("117")).
+		Render("Session user ID: " + id)
+}
+
 func RenderTitle(text string) string {
 	return titleStyle.Render(text)
 }
@@ -129,7 +135,13 @@ func RenderBooksTable(books []domain.Book) string {
 	row := lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
 
 	var b strings.Builder
-	b.WriteString(header.Render(fmt.Sprintf("%-6s %-28s %-18s %-10s %-5s", "ID", "TITLE", "AUTHOR", "STATUS", "SCORE")))
+	b.WriteString(header.Render(tableRow(
+		padCell("ID", 6),
+		padCell("TITLE", 28),
+		padCell("AUTHOR", 18),
+		padCell("STATUS", 10),
+		padCellRight("SCORE", 5),
+	)))
 	b.WriteString("\n")
 	b.WriteString(subtitleStyle.Render(strings.Repeat("─", 72)))
 	b.WriteString("\n")
@@ -137,13 +149,12 @@ func RenderBooksTable(books []domain.Book) string {
 	for _, book := range books {
 		title := truncate(book.Title(), 28)
 		author := truncate(book.Author().Name(), 18)
-		b.WriteString(row.Render(fmt.Sprintf(
-			"%-6s %-28s %-18s %-10s %-5d",
-			book.ID(),
-			title,
-			author,
-			StatusBadge(book.Status()),
-			book.Score(),
+		b.WriteString(row.Render(tableRow(
+			padCell(book.ID(), 6),
+			padCell(title, 28),
+			padCell(author, 18),
+			padCell(StatusBadge(book.Status()), 10),
+			padCellRight(fmt.Sprintf("%d", book.Score()), 5),
 		)))
 		b.WriteString("\n")
 	}
@@ -172,7 +183,13 @@ func RenderLoansTable(loans []domain.Loan, bookTitle func(string) string) string
 	row := lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
 
 	var b strings.Builder
-	b.WriteString(header.Render(fmt.Sprintf("%-6s %-24s %-12s %-12s %-8s", "BOOK", "TITLE", "USER", "DUE", "STATUS")))
+	b.WriteString(header.Render(tableRow(
+		padCell("BOOK", 6),
+		padCell("TITLE", 24),
+		padCell("USER", 12),
+		padCell("DUE", 12),
+		padCell("STATUS", 8),
+	)))
 	b.WriteString("\n")
 	b.WriteString(subtitleStyle.Render(strings.Repeat("─", 72)))
 	b.WriteString("\n")
@@ -183,13 +200,12 @@ func RenderLoansTable(loans []domain.Loan, bookTitle func(string) string) string
 		if time.Now().After(loan.ReturnDate()) && loan.Status() == domain.LoanStatusBorrowed {
 			due = warnStyle.Render(due + " !")
 		}
-		b.WriteString(row.Render(fmt.Sprintf(
-			"%-6s %-24s %-12s %-12s %-8s",
-			loan.BookID(),
-			title,
-			truncate(loan.UserID(), 12),
-			due,
-			LoanBadge(loan.Status()),
+		b.WriteString(row.Render(tableRow(
+			padCell(loan.BookID(), 6),
+			padCell(title, 24),
+			padCell(truncate(loan.UserID(), 12), 12),
+			padCell(due, 12),
+			padCell(LoanBadge(loan.Status()), 8),
 		)))
 		b.WriteString("\n")
 	}
@@ -217,4 +233,22 @@ func truncate(s string, max int) string {
 		return s[:max]
 	}
 	return s[:max-3] + "..."
+}
+
+func tableRow(cells ...string) string {
+	return strings.Join(cells, " ")
+}
+
+func padCell(s string, width int) string {
+	if w := lipgloss.Width(s); w < width {
+		return s + strings.Repeat(" ", width-w)
+	}
+	return s
+}
+
+func padCellRight(s string, width int) string {
+	if w := lipgloss.Width(s); w < width {
+		return strings.Repeat(" ", width-w) + s
+	}
+	return s
 }

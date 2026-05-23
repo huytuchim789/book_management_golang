@@ -28,6 +28,8 @@ go run ./go_prj/cmd/bookcli
 
 Demo data: users `alice`, `bob` — books `1` (1984, read), `3` (Clean Code, read) can be borrowed.
 
+Each launch prints a new **session user ID** (UUID) and registers it as a member. Borrow/Return forms default to that ID.
+
 ## Run — CLI flags
 
 ```bash

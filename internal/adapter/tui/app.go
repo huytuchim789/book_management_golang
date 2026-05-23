@@ -42,9 +42,10 @@ func (i menuItem) Description() string { return i.desc }
 func (i menuItem) FilterValue() string { return i.title }
 
 type model struct {
-	books       *usecase.BookService
-	users       *usecase.UserService
-	screen      screen
+	books         *usecase.BookService
+	users         *usecase.UserService
+	sessionUserID string
+	screen        screen
 	menu        list.Model
 	form        *bookForm
 	content     string
@@ -54,7 +55,7 @@ type model struct {
 	height      int
 }
 
-func newModel(books *usecase.BookService, users *usecase.UserService) model {
+func newModel(books *usecase.BookService, users *usecase.UserService, sessionUserID string) model {
 	items := []list.Item{
 		menuItem{title: "Browse library", desc: "Table of all books", action: actionBrowse},
 		menuItem{title: "Add book", desc: "Register a new book", action: actionAdd},
@@ -80,15 +81,16 @@ func newModel(books *usecase.BookService, users *usecase.UserService) model {
 	l.SetFilteringEnabled(false)
 
 	return model{
-		books:  books,
-		users:  users,
-		screen: screenMenu,
-		menu:   l,
+		books:         books,
+		users:         users,
+		sessionUserID: sessionUserID,
+		screen:        screenMenu,
+		menu:          l,
 	}
 }
 
-func Run(books *usecase.BookService, users *usecase.UserService) error {
-	m := newModel(books, users)
+func Run(books *usecase.BookService, users *usecase.UserService, sessionUserID string) error {
+	m := newModel(books, users, sessionUserID)
 	p := tea.NewProgram(&m, tea.WithAltScreen())
 	_, err := p.Run()
 	return err
@@ -196,43 +198,43 @@ func (m *model) updateMenu(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.resultTitle = "Active loans"
 
 		case actionAdd:
-			f := newBookForm(formAdd)
+			f := newBookForm(formAdd, m.sessionUserID)
 			m.form = &f
 			m.screen = screenForm
 			return m, f.Init()
 
 		case actionGet:
-			f := newBookForm(formGet)
+			f := newBookForm(formGet, m.sessionUserID)
 			m.form = &f
 			m.screen = screenForm
 			return m, f.Init()
 
 		case actionUpdate:
-			f := newBookForm(formUpdate)
+			f := newBookForm(formUpdate, m.sessionUserID)
 			m.form = &f
 			m.screen = screenForm
 			return m, f.Init()
 
 		case actionDelete:
-			f := newBookForm(formDelete)
+			f := newBookForm(formDelete, m.sessionUserID)
 			m.form = &f
 			m.screen = screenForm
 			return m, f.Init()
 
 		case actionBorrow:
-			f := newBookForm(formBorrow)
+			f := newBookForm(formBorrow, m.sessionUserID)
 			m.form = &f
 			m.screen = screenForm
 			return m, f.Init()
 
 		case actionReturn:
-			f := newBookForm(formReturn)
+			f := newBookForm(formReturn, m.sessionUserID)
 			m.form = &f
 			m.screen = screenForm
 			return m, f.Init()
 
 		case actionRegisterUser:
-			f := newBookForm(formRegisterUser)
+			f := newBookForm(formRegisterUser, m.sessionUserID)
 			m.form = &f
 			m.screen = screenForm
 			return m, f.Init()
@@ -285,7 +287,7 @@ func (m *model) View() string {
 		return RenderPage(title, body, "esc · enter · b — back to menu")
 
 	default:
-		menuBody := m.statsLine() + "\n\n" + m.menu.View()
+		menuBody := RenderSessionUser(m.sessionUserID) + "\n" + m.statsLine() + "\n\n" + m.menu.View()
 		return RenderPage("Welcome", menuBody, "↑↓ navigate · enter select · q quit")
 	}
 }
