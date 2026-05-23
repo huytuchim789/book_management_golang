@@ -23,9 +23,11 @@ func main() {
 	bookRepo := sqlite.NewBookRepo(db)
 	loanRepo := sqlite.NewLoanRepo(db)
 	userRepo := sqlite.NewUserRepo(db)
-
+	loanBookTx := sqlite.NewLoanBookTx(db)
+	clock := usecase.RealClock{}
 	books := usecase.NewBookService(bookRepo)
-	users := usecase.NewUserService(userRepo, loanRepo, bookRepo, nil)
+
+	users := usecase.NewUserService(userRepo, loanRepo, loanBookTx, bookRepo, clock)
 
 	sessionUserID := startSession(users)
 

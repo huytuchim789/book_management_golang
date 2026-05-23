@@ -23,3 +23,8 @@ type UserRepository interface {
 	FindByID(id string) (domain.User, error)
 	Save(user domain.User) error
 }
+
+type LoanBookTx interface {
+	BorrowAtomic(loan domain.Loan, book domain.Book) error
+	ReturnAtomic(loan domain.Loan, book domain.Book) error
+}

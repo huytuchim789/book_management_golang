@@ -9,66 +9,67 @@ import (
 )
 
 type UserService struct {
-	userRepo UserRepository
-	loanRepo LoanRepository
-	bookRepo BookRepository
-	clock    Clock
+	userRepo   UserRepository
+	loanRepo   LoanRepository
+	loanBookTx LoanBookTx
+	bookRepo   BookRepository
+	clock      Clock
 }
 
-func NewUserService(userRepo UserRepository, loanRepo LoanRepository, bookRepo BookRepository, clock Clock) *UserService {
+func NewUserService(userRepo UserRepository, loanRepo LoanRepository, loanBookTx LoanBookTx, bookRepo BookRepository, clock Clock) *UserService {
 	if clock == nil {
 		clock = RealClock{}
 	}
 	return &UserService{
-		userRepo: userRepo,
-		loanRepo: loanRepo,
-		bookRepo: bookRepo,
-		clock:    clock,
+		userRepo:   userRepo,
+		loanRepo:   loanRepo,
+		loanBookTx: loanBookTx,
+		bookRepo:   bookRepo,
+		clock:      clock,
 	}
 }
 
 func (s *UserService) BorrowBook(userID, bookID string, returnDate time.Time) (domain.Loan, error) {
-	if _, err := s.userRepo.FindByID(userID); err != nil {
+	var err error
+
+	if _, err = s.userRepo.FindByID(userID); err != nil {
 		return domain.Loan{}, fmt.Errorf("find user: %w", err)
 	}
 
-	book, err := s.bookRepo.FindByID(bookID)
-	if err != nil {
-		return domain.Loan{}, fmt.Errorf("find book: %w", err)
-	}
-
-	if _, err := s.loanRepo.FindActiveByBookID(bookID); err == nil {
+	if _, err = s.loanRepo.FindActiveByBookID(bookID); err == nil {
 		return domain.Loan{}, domain.ErrBookAlreadyOnLoan
 	} else if !errors.Is(err, domain.ErrLoanNotFound) {
 		return domain.Loan{}, fmt.Errorf("find active loan: %w", err)
+	}
+
+	book, err := s.bookRepo.FindByID(bookID)
+
+	if err != nil {
+		return domain.Loan{}, fmt.Errorf("find book: %w", err)
 	}
 
 	if !book.CanLend() {
 		return domain.Loan{}, domain.ErrBookNotLendable
 	}
 
-	now := s.clock.Now()
-	loan, err := domain.NewLoan(bookID, userID, now, returnDate)
+	book, err = book.WithStatus(domain.StatusReading)
+	if err != nil {
+		return domain.Loan{}, fmt.Errorf("book with status: %w", err)
+	}
+
+	loan, err := domain.NewLoan(bookID, userID, s.clock.Now(), returnDate)
 	if err != nil {
 		return domain.Loan{}, err
 	}
-
 	loan, err = loan.WithStatus(domain.LoanStatusBorrowed)
 	if err != nil {
-		return domain.Loan{}, fmt.Errorf("loan status: %w", err)
+		return domain.Loan{}, fmt.Errorf("loan with status: %w", err)
 	}
 
-	if err := s.loanRepo.Save(loan); err != nil {
-		return domain.Loan{}, fmt.Errorf("save loan: %w", err)
-	}
+	err = s.loanBookTx.BorrowAtomic(loan, book)
 
-	book, err = book.WithStatus(domain.StatusReading)
 	if err != nil {
-		return domain.Loan{}, fmt.Errorf("book status: %w", err)
-	}
-
-	if err := s.bookRepo.Update(bookID, book); err != nil {
-		return domain.Loan{}, fmt.Errorf("update book: %w", err)
+		return domain.Loan{}, fmt.Errorf("borrow book: %w", err)
 	}
 
 	return loan, nil
@@ -88,25 +89,23 @@ func (s *UserService) ReturnBook(userID, bookID string) error {
 
 	loan, err = loan.WithStatus(domain.LoanStatusReturned)
 	if err != nil {
-		return fmt.Errorf("loan status: %w", err)
-	}
-
-	if err := s.loanRepo.Update(loan.BookID(), loan.UserID(), loan); err != nil {
-		return fmt.Errorf("update loan: %w", err)
+		return fmt.Errorf("loan with status: %w", err)
 	}
 
 	book, err := s.bookRepo.FindByID(bookID)
+
 	if err != nil {
 		return fmt.Errorf("find book: %w", err)
 	}
 
 	book, err = book.WithStatus(domain.StatusRead)
+
 	if err != nil {
-		return fmt.Errorf("book status: %w", err)
+		return fmt.Errorf("book with status: %w", err)
 	}
 
-	if err := s.bookRepo.Update(bookID, book); err != nil {
-		return fmt.Errorf("update book: %w", err)
+	if err := s.loanBookTx.ReturnAtomic(loan, book); err != nil {
+		return fmt.Errorf("return book: %w", err)
 	}
 
 	return nil
@@ -132,7 +131,6 @@ func (s *UserService) ListActiveLoans() ([]domain.Loan, error) {
 
 func (s *UserService) RegisterUser(id string) (domain.User, error) {
 	user, err := domain.NewUserWithID(id)
-
 	if err != nil {
 		return domain.User{}, err
 	}
