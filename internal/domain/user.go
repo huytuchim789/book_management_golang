@@ -9,8 +9,14 @@ type User struct {
 }
 
 func NewUser() (User, error) {
-	uuid := uuid.New().String()
-	return User{uuid: uuid}, nil
+	return NewUserWithID(uuid.New().String())
+}
+
+func NewUserWithID(id string) (User, error) {
+	if id == "" {
+		return User{}, ErrEmptyUUID
+	}
+	return User{uuid: id}, nil
 }
 
 func (u User) UUID() string {

@@ -12,9 +12,14 @@ import (
 )
 
 func main() {
-	repo := memory.NewBookRepo()
-	books := usecase.NewBookService(repo)
-	seedDemo(books)
+	bookRepo := memory.NewBookRepo()
+	loanRepo := memory.NewLoanRepo()
+	userRepo := memory.NewUserRepo()
+
+	books := usecase.NewBookService(bookRepo)
+	users := usecase.NewUserService(userRepo, loanRepo, bookRepo, nil)
+
+	seedDemo(books, users)
 
 	args := os.Args[1:]
 	if len(args) > 0 && args[0] == "--cli" {
@@ -25,12 +30,12 @@ func main() {
 		return
 	}
 
-	if err := tui.Run(books); err != nil {
+	if err := tui.Run(books, users); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func seedDemo(books *usecase.BookService) {
+func seedDemo(books *usecase.BookService, users *usecase.UserService) {
 	author, err := domain.NewAuthor("1", "George Orwell")
 	if err != nil {
 		return
@@ -53,4 +58,15 @@ func seedDemo(books *usecase.BookService) {
 		Year:       1925,
 		Score:      4,
 	})
+	_, _ = books.Create(usecase.CreateBookInput{
+		ID:         "3",
+		Title:      "Clean Code",
+		AuthorID:   "3",
+		AuthorName: "Robert Martin",
+		Status:     domain.StatusRead,
+		Year:       2008,
+		Score:      5,
+	})
+	_, _ = users.RegisterUser("alice")
+	_, _ = users.RegisterUser("bob")
 }

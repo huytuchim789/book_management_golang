@@ -17,12 +17,10 @@ func ParseStatus(s string) (Status, error) {
 	}
 }
 
-
-
 type LoanStatus string
 
 const (
-	LoanStatusPending LoanStatus = "pending"
+	LoanStatusPending  LoanStatus = "pending"
 	LoanStatusBorrowed LoanStatus = "borrowed"
 	LoanStatusReturned LoanStatus = "returned"
 )
@@ -31,4 +29,7 @@ func ParseLoanStatus(s string) (LoanStatus, error) {
 	switch LoanStatus(s) {
 	case LoanStatusPending, LoanStatusBorrowed, LoanStatusReturned:
 		return LoanStatus(s), nil
+	default:
+		return "", ErrInvalidLoanStatus
 	}
+}

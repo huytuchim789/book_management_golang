@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
+	"github.com/charmbracelet/lipgloss"
 	tea "github.com/charmbracelet/bubbletea"
 	"go-workshop/go_prj/internal/domain"
 	"go-workshop/go_prj/internal/usecase"
@@ -18,6 +20,9 @@ const (
 	formGet
 	formUpdate
 	formDelete
+	formBorrow
+	formReturn
+	formRegisterUser
 )
 
 type bookForm struct {
@@ -26,7 +31,6 @@ type bookForm struct {
 	labels  []string
 	focus   int
 	err     error
-	message string
 
 	confirmDelete bool
 	pendingID     string
@@ -37,18 +41,35 @@ func newBookForm(mode formMode) bookForm {
 
 	switch mode {
 	case formAdd:
-		f.labels = []string{"ID", "Title", "Author", "Author ID", "Year", "Score (0-5)", "Status (read/reading/not_read)"}
+		f.labels = []string{"Book ID", "Title", "Author name", "Author ID", "Year", "Score (0-5)", "Status"}
 		defaults := []string{"", "", "", "1", "2024", "0", "not_read"}
 		f.inputs = make([]textinput.Model, len(f.labels))
 		for i := range f.inputs {
 			f.inputs[i] = newInput(f.labels[i], defaults[i])
 		}
 	case formUpdate:
-		f.labels = []string{"ID", "New title (empty=skip)", "New score (empty=skip)", "New status (empty=skip)"}
+		f.labels = []string{"Book ID", "New title (skip if empty)", "New score (skip if empty)", "New status (skip if empty)"}
 		f.inputs = make([]textinput.Model, len(f.labels))
 		for i := range f.inputs {
 			f.inputs[i] = newInput(f.labels[i], "")
 		}
+	case formBorrow:
+		f.labels = []string{"User ID", "Book ID", "Loan days (default 14)"}
+		defaults := []string{"alice", "1", "14"}
+		f.inputs = make([]textinput.Model, len(f.labels))
+		for i := range f.inputs {
+			f.inputs[i] = newInput(f.labels[i], defaults[i])
+		}
+	case formReturn:
+		f.labels = []string{"User ID", "Book ID"}
+		defaults := []string{"alice", "1"}
+		f.inputs = make([]textinput.Model, len(f.labels))
+		for i := range f.inputs {
+			f.inputs[i] = newInput(f.labels[i], defaults[i])
+		}
+	case formRegisterUser:
+		f.labels = []string{"User ID (unique name)"}
+		f.inputs = []textinput.Model{newInput("User ID", "alice")}
 	default:
 		f.labels = []string{"Book ID"}
 		f.inputs = []textinput.Model{newInput("Book ID", "")}
@@ -63,7 +84,9 @@ func newInput(placeholder, value string) textinput.Model {
 	ti.Placeholder = placeholder
 	ti.SetValue(value)
 	ti.CharLimit = 120
-	ti.Width = 40
+	ti.Width = 44
+	ti.PromptStyle = lipglossPromptStyle()
+	ti.TextStyle = lipglossTextStyle()
 	return ti
 }
 
@@ -80,11 +103,6 @@ func (f *bookForm) Update(msg tea.Msg) (*bookForm, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "esc":
-			if f.confirmDelete {
-				f.confirmDelete = false
-				f.pendingID = ""
-				return f, nil
-			}
 			return f, func() tea.Msg { return backToMenuMsg{} }
 
 		case "tab", "down":
@@ -150,132 +168,173 @@ func (f *bookForm) focusField() {
 }
 
 func (f *bookForm) View() string {
-	var b strings.Builder
-	b.WriteString(RenderTitle(f.title()))
-
 	if f.confirmDelete {
-		b.WriteString("\n")
-		b.WriteString(warnStyle.Render(fmt.Sprintf("Delete book %q?", f.pendingID)))
-		b.WriteString("\n")
-		b.WriteString(RenderHelp("y confirm · n cancel"))
-		return b.String()
+		body := warnStyle.Render(fmt.Sprintf("Delete book %q permanently?", f.pendingID))
+		return RenderPage(f.title(), body, "y confirm · n cancel · esc back")
 	}
 
-	b.WriteString("\n")
+	var b strings.Builder
+	b.WriteString(subtitleStyle.Render("Fields"))
+	b.WriteString("\n\n")
 	for i, label := range f.labels {
 		marker := "  "
+		style := subtitleStyle
 		if i == f.focus {
-			marker = "> "
+			marker = "▸ "
+			style = lipgloss.NewStyle().Foreground(lipgloss.Color("205")).Bold(true)
 		}
-		b.WriteString(subtitleStyle.Render(marker+label) + "\n")
+		b.WriteString(style.Render(marker+label) + "\n")
 		b.WriteString(f.inputs[i].View() + "\n\n")
 	}
-
 	if f.err != nil {
 		b.WriteString(RenderError(f.err) + "\n")
 	}
-	if f.message != "" {
-		b.WriteString(successStyle.Render(f.message) + "\n")
+	hint := formHint(f.mode)
+	return RenderPage(f.title(), panelStyle.Render(b.String()), hint)
+}
+
+func formHint(mode formMode) string {
+	switch mode {
+	case formAdd, formUpdate:
+		return "tab field · enter submit · esc menu"
+	case formBorrow, formReturn:
+		return "only books with status read can be borrowed · esc menu"
+	default:
+		return "enter submit · esc menu"
 	}
-	b.WriteString(RenderHelp("tab/next field · enter submit · esc back"))
-	return b.String()
 }
 
 func (f *bookForm) title() string {
 	switch f.mode {
 	case formAdd:
-		return "Add Book"
+		return "Add book"
 	case formGet:
-		return "Get Book"
+		return "Book details"
 	case formUpdate:
-		return "Update Book"
+		return "Update book"
 	case formDelete:
-		return "Delete Book"
+		return "Delete book"
+	case formBorrow:
+		return "Borrow book"
+	case formReturn:
+		return "Return book"
+	case formRegisterUser:
+		return "Register member"
 	default:
 		return "Form"
 	}
 }
 
-// --- tea messages for async submit ---
-
 type submitFormMsg struct{}
 type confirmDeleteMsg string
-type formDoneMsg struct {
-	message string
-	err     error
-	book    *domain.Book
-}
+type backToMenuMsg struct{}
 
 func submitForm() tea.Cmd {
 	return func() tea.Msg { return submitFormMsg{} }
 }
-
-type backToMenuMsg struct{}
 
 func (m *model) handleFormSubmit() (tea.Model, tea.Cmd) {
 	if m.form == nil {
 		return m, nil
 	}
 
-	svc := m.books
 	f := m.form
 
 	switch f.mode {
 	case formAdd:
-		book, err := parseAndCreate(svc, f.inputs)
+		book, err := parseAndCreate(m.books, f.inputs)
 		if err != nil {
 			f.err = err
 			return m, nil
 		}
-		m.form = nil
-		m.screen = screenResult
-		m.content = RenderBooks([]domain.Book{book})
-		m.err = nil
-		m.resultTitle = "Book Created"
+		m.resetToResult("Book added", RenderSuccess(fmt.Sprintf("Saved %q", book.Title()))+"\n\n"+RenderBookDetail(book))
 		return m, nil
 
 	case formGet:
 		id := strings.TrimSpace(f.inputs[0].Value())
-		book, err := svc.Get(id)
+		book, err := m.books.Get(id)
 		if err != nil {
 			f.err = err
 			return m, nil
 		}
-		m.form = nil
-		m.screen = screenResult
-		m.content = RenderBooks([]domain.Book{book})
-		m.resultTitle = "Book Details"
-		m.err = nil
+		m.resetToResult("Book details", RenderBookDetail(book))
 		return m, nil
 
 	case formUpdate:
-		book, err := parseAndUpdate(svc, f.inputs)
+		book, err := parseAndUpdate(m.books, f.inputs)
 		if err != nil {
 			f.err = err
 			return m, nil
 		}
-		m.form = nil
-		m.screen = screenResult
-		m.content = RenderBooks([]domain.Book{book})
-		m.resultTitle = "Book Updated"
-		m.err = nil
+		m.resetToResult("Book updated", RenderBookDetail(book))
+		return m, nil
+
+	case formBorrow:
+		userID := strings.TrimSpace(f.inputs[0].Value())
+		bookID := strings.TrimSpace(f.inputs[1].Value())
+		daysStr := strings.TrimSpace(f.inputs[2].Value())
+		if daysStr == "" {
+			daysStr = "14"
+		}
+		days, err := strconv.Atoi(daysStr)
+		if err != nil || days < 1 {
+			f.err = fmt.Errorf("loan days: enter a positive number")
+			return m, nil
+		}
+		due := time.Now().AddDate(0, 0, days)
+		loan, err := m.users.BorrowBook(userID, bookID, due)
+		if err != nil {
+			f.err = err
+			return m, nil
+		}
+		title, _ := m.books.Get(bookID)
+		m.resetToResult("Loan created", RenderLoanDetail(loan, title.Title()))
+		return m, nil
+
+	case formReturn:
+		userID := strings.TrimSpace(f.inputs[0].Value())
+		bookID := strings.TrimSpace(f.inputs[1].Value())
+		if err := m.users.ReturnBook(userID, bookID); err != nil {
+			f.err = err
+			return m, nil
+		}
+		book, _ := m.books.Get(bookID)
+		m.resetToResult("Book returned", RenderSuccess(fmt.Sprintf("%q returned by %s", book.Title(), userID))+"\n\n"+RenderBookDetail(book))
+		return m, nil
+
+	case formRegisterUser:
+		id := strings.TrimSpace(f.inputs[0].Value())
+		user, err := m.users.RegisterUser(id)
+		if err != nil {
+			f.err = err
+			return m, nil
+		}
+		m.resetToResult("Member registered", RenderSuccess(fmt.Sprintf("User %q ready to borrow", user.UUID())))
 		return m, nil
 	}
 
 	return m, nil
 }
 
+func (m *model) resetToResult(title, content string) {
+	m.form = nil
+	m.screen = screenResult
+	m.resultTitle = title
+	m.content = content
+	m.err = nil
+}
+
 func (m *model) handleDeleteConfirm(id string) (tea.Model, tea.Cmd) {
 	err := m.books.Delete(id)
 	m.form = nil
 	m.screen = screenResult
-	m.resultTitle = "Delete Book"
+	m.resultTitle = "Delete book"
 	if err != nil {
 		m.err = err
 		m.content = ""
 	} else {
 		m.err = nil
-		m.content = successStyle.Render(fmt.Sprintf("Deleted book %q.", id))
+		m.content = RenderSuccess(fmt.Sprintf("Deleted book %q", id))
 	}
 	return m, nil
 }
@@ -291,12 +350,12 @@ func parseAndCreate(svc *usecase.BookService, inputs []textinput.Model) (domain.
 
 	year, err := strconv.Atoi(strings.TrimSpace(inputs[4].Value()))
 	if err != nil {
-		return domain.Book{}, fmt.Errorf("year: invalid number")
+		return domain.Book{}, fmt.Errorf("year must be a number")
 	}
 
 	score, err := strconv.Atoi(strings.TrimSpace(inputs[5].Value()))
 	if err != nil {
-		return domain.Book{}, fmt.Errorf("score: invalid number")
+		return domain.Book{}, fmt.Errorf("score must be a number")
 	}
 
 	status, err := domain.ParseStatus(strings.TrimSpace(inputs[6].Value()))
@@ -320,7 +379,7 @@ func parseAndUpdate(svc *usecase.BookService, inputs []textinput.Model) (domain.
 	if s := strings.TrimSpace(inputs[2].Value()); s != "" {
 		score, err := strconv.Atoi(s)
 		if err != nil {
-			return domain.Book{}, fmt.Errorf("score: invalid number")
+			return domain.Book{}, fmt.Errorf("score must be a number")
 		}
 		in.Score = &score
 	}
@@ -333,4 +392,12 @@ func parseAndUpdate(svc *usecase.BookService, inputs []textinput.Model) (domain.
 	}
 
 	return svc.Update(in)
+}
+
+func lipglossPromptStyle() lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(lipgloss.Color("205"))
+}
+
+func lipglossTextStyle() lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
 }

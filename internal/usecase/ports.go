@@ -1,9 +1,6 @@
 package usecase
 
-import (
-	"go-workshop/go_prj/internal/domain"
-	"time"
-)
+import "go-workshop/go_prj/internal/domain"
 
 type BookRepository interface {
 	Save(book domain.Book) error
@@ -16,6 +13,7 @@ type BookRepository interface {
 type LoanRepository interface {
 	Save(loan domain.Loan) error
 	FindByBookIDAndUserID(bookID, userID string) (domain.Loan, error)
+	FindActiveByBookID(bookID string) (domain.Loan, error)
 	FindAll() ([]domain.Loan, error)
 	Update(bookID, userID string, loan domain.Loan) error
 	Delete(bookID, userID string) error
@@ -24,6 +22,4 @@ type LoanRepository interface {
 type UserRepository interface {
 	FindByID(id string) (domain.User, error)
 	Save(user domain.User) error
-	BorrowBook(userID, bookID string, returnDate time.Time) (domain.Loan, error)
-	ReturnBook(userID, bookID string) error
 }
