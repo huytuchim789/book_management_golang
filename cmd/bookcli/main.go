@@ -3,9 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
-	"os"
 
-	"go-workshop/go_prj/internal/adapter/cli"
 	"go-workshop/go_prj/internal/adapter/persistence/sqlite"
 	"go-workshop/go_prj/internal/adapter/tui"
 	"go-workshop/go_prj/internal/config"
@@ -15,9 +13,8 @@ import (
 
 func main() {
 	config.Load()
-	dbPath := config.DBPath()
 
-	db, err := sqlite.Open(dbPath)
+	db, err := sqlite.Open(config.DBPath())
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -31,15 +28,6 @@ func main() {
 	users := usecase.NewUserService(userRepo, loanRepo, bookRepo, nil)
 
 	sessionUserID := startSession(users)
-
-	args := os.Args[1:]
-	if len(args) > 0 && args[0] == "--cli" {
-		handler := cli.NewHandler(books)
-		if err := handler.Run(args[1:]); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
 
 	if err := tui.Run(books, users, sessionUserID); err != nil {
 		log.Fatal(err)

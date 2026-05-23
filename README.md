@@ -24,28 +24,27 @@ Lần đầu chạy in ra **Session user ID** (UUID) — dùng mặc định khi
 
 ```
 cmd/
-  bookcli/     wiring: DB → repos → services → TUI/CLI
+  bookcli/     wiring: DB → repos → services → TUI
 
 internal/
+  config/      DBPATH (.env)
   domain/      Book, User, Loan, rules (CanLend, …)
   usecase/     BookService, UserService, ports (interfaces)
   adapter/
     tui/       Bubble Tea
-    cli/       flags (--cli)
     persistence/
-      sqlite/  sqlc repos + goose helper
-      memory/  fake repos (unit test)
+      sqlite/  sqlc repos
 
 db/
-  migrations/  goose — chạy lúc deploy/dev
-  schema/      sqlc — schema đầy đủ để generate Go
-  queries/     sqlc — SQL → type-safe methods
+  migrations/  goose
+  schema/      sqlc
+  queries/     sqlc
 ```
 
 Luồng dependency:
 
 ```
-domain  ←  usecase (ports)  ←  adapter (sqlite, tui, cli)  ←  cmd/bookcli
+domain  ←  usecase (ports)  ←  adapter (sqlite, tui)  ←  cmd/bookcli
 ```
 
 **Quy tắc:** `domain` và `usecase` không import `sqlcgen`, goose, hay bubbletea.
@@ -69,13 +68,11 @@ Chạy trong thư mục `go_prj/` (`make help` để xem đầy đủ).
 | `make migrate-reset` | Xóa `bookhub.db` + `migrate` lại |
 | `make migrate-create NAME=add_notes` | Tạo file migration mới |
 
-Alias cũ vẫn dùng được: `db-init`, `db-down`, `db-status`, `db-reset`.
-
 ```bash
 make migrate
 make migrate-status
-make rollback              # lùi 1 bước
-make rollback-to VERSION=0 # lùi về trước 00001
+make rollback
+make rollback-to VERSION=0
 make migrate-create NAME=book_notes
 ```
 
@@ -92,8 +89,8 @@ Biến:
 | Biến | Mặc định | Ý nghĩa |
 |------|----------|---------|
 | `DBPATH` | `bookhub.db` | File SQLite (app đọc từ `.env` hoặc env) |
-| `BOOKHUB_DB` | — | Alias, vẫn hỗ trợ |
-| `DB` | `bookhub.db` | Makefile / goose (dùng `DBPATH` nếu set) |
+| `BOOKHUB_DB` | — | Alias |
+| `DB` | `bookhub.db` | Makefile / goose (ưu tiên `DBPATH` nếu set) |
 | `MIGRATIONS` | `db/migrations` | Thư mục goose |
 
 Copy `.env.example` → `.env`:
@@ -102,48 +99,26 @@ Copy `.env.example` → `.env`:
 DBPATH=bookhub.db
 ```
 
-```powershell
-$env:DBPATH = "D:\data\bookhub.db"
-go run ./cmd/bookcli
-make migrate DBPATH=D:\data\bookhub.db
-```
-
 App **không migrate khi khởi động** — chạy `make migrate` trước khi dùng.
 
 ---
 
 ## Database: goose + sqlc
 
-Hai công cụ, hai việc khác nhau:
-
 | | goose | sqlc |
 |--|-------|------|
-| **Khi nào** | Init / nâng cấp DB | Generate Go từ SQL |
 | **Thư mục** | `db/migrations/` | `db/schema/` + `db/queries/` |
 | **Lệnh** | `make migrate` | `make sqlc` |
 
-Thêm cột/bảng mới:
-
-1. `db/migrations/00002_....sql` — `-- +goose Up` / `Down`
-2. Cập nhật `db/schema/` cho sqlc
-3. `make sqlc` → sửa query/adapter nếu cần → `make migrate`
-
-Chi tiết: **[docs/GOOSE.md](docs/GOOSE.md)**
-
-Cài CLI (tùy chọn):
-
-```bash
-go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
-go install github.com/pressly/goose/v3/cmd/goose@latest
-```
+Thêm cột/bảng: migration mới → cập nhật `db/schema/` → `make sqlc` → `make migrate`.
 
 ---
 
-## TUI (mặc định)
+## TUI
 
 ```bash
 make run
-# hoặc: make db-init && go run ./cmd/bookcli
+# hoặc: make migrate && go run ./cmd/bookcli
 ```
 
 **Menu:** Browse · Add · View · Update · Delete · Active loans · Borrow · Return · Register member · Quit
@@ -155,22 +130,6 @@ make run
 | Tab / ↑↓ | Chuyển field (form) |
 | Esc / b | Về menu |
 | q | Thoát (từ menu) |
-
----
-
-## CLI (flags)
-
-```bash
-make migrate
-
-go run ./cmd/bookcli --cli list
-go run ./cmd/bookcli --cli get -id 1
-go run ./cmd/bookcli --cli add -id 4 -title "Dune" -author "Frank Herbert" -year 1965 -score 5 -status read
-go run ./cmd/bookcli --cli update -id 4 -score 4
-go run ./cmd/bookcli --cli remove -id 4
-```
-
-Status hợp lệ: `read` · `reading` · `not_read`
 
 ---
 
@@ -192,7 +151,7 @@ Status hợp lệ: `read` · `reading` · `not_read`
 make test
 ```
 
-Use case test dùng fake/memory repo. Adapter sqlite test dùng `:memory:` + goose `up`.
+Usecase test dùng fake repo **inline** trong package `usecase`. Adapter sqlite test dùng SQLite `:memory:` + schema file.
 
 ---
 
@@ -204,19 +163,14 @@ go_prj/
 ├── db/migrations/00001_init.sql
 ├── db/schema/001_init.sql
 ├── db/queries/{books,users,loans}.sql
-├── docs/GOOSE.md
+├── internal/config/
 ├── internal/domain/
 ├── internal/usecase/
-├── internal/adapter/
+├── internal/adapter/tui/
+├── internal/adapter/persistence/sqlite/
 ├── sqlc.yaml
 ├── Makefile
 └── bookhub.db          # gitignored
 ```
 
-Module Go: `go-workshop` (root repo `Go/`). Từ root:
-
-```bash
-go run ./go_prj/cmd/bookcli
-```
-
-Khuyến nghị làm việc trong `go_prj/` và dùng `make`.
+Module Go: `go-workshop`. Khuyến nghị làm việc trong `go_prj/` và dùng `make`.
