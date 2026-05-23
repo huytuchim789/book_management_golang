@@ -75,7 +75,9 @@ func (s *UserService) BorrowBook(userID, bookID string, returnDate time.Time) (d
 }
 
 func (s *UserService) ReturnBook(userID, bookID string) error {
+
 	loan, err := s.loanRepo.FindByBookIDAndUserID(bookID, userID)
+
 	if err != nil {
 		return fmt.Errorf("find loan: %w", err)
 	}
@@ -112,28 +114,35 @@ func (s *UserService) ReturnBook(userID, bookID string) error {
 
 func (s *UserService) ListActiveLoans() ([]domain.Loan, error) {
 	loans, err := s.loanRepo.FindAll()
+
 	if err != nil {
 		return nil, fmt.Errorf("list loans: %w", err)
 	}
+
 	active := make([]domain.Loan, 0, len(loans))
+
 	for _, loan := range loans {
 		if loan.Status() == domain.LoanStatusBorrowed {
 			active = append(active, loan)
 		}
 	}
+
 	return active, nil
 }
 
 func (s *UserService) RegisterUser(id string) (domain.User, error) {
 	user, err := domain.NewUserWithID(id)
+
 	if err != nil {
 		return domain.User{}, err
 	}
+
 	if _, err := s.userRepo.FindByID(id); err == nil {
 		return domain.User{}, domain.ErrUserAlreadyExists
 	} else if !errors.Is(err, domain.ErrUserNotFound) {
 		return domain.User{}, fmt.Errorf("find user: %w", err)
 	}
+
 	if err := s.userRepo.Save(user); err != nil {
 		return domain.User{}, fmt.Errorf("save user: %w", err)
 	}
