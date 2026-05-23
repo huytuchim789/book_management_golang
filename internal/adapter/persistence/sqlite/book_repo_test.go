@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"database/sql"
+	"os"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -48,8 +49,12 @@ func openTestDB(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	if err := Migrate(db, "../../../../db/schema"); err != nil {
-		t.Fatalf("migrate: %v", err)
+	schema, err := os.ReadFile("../../../../db/schema/001_init.sql")
+	if err != nil {
+		t.Fatalf("read schema: %v", err)
+	}
+	if _, err := db.Exec(string(schema)); err != nil {
+		t.Fatalf("schema: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	return db

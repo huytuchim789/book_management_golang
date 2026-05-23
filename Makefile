@@ -1,22 +1,67 @@
-DB      ?= bookhub.db
-SCHEMA  ?= db/schema
+# BookHub — Makefile (run from go_prj/)
 
-.PHONY: help db-init db-reset sqlc test run
+# SQLite file: override with DBPATH=... or DB=... or .env (see .env.example)
+DB         ?= bookhub.db
+ifneq ($(DBPATH),)
+DB := $(DBPATH)
+endif
+MIGRATIONS ?= db/migrations
+GOOSE      = go run github.com/pressly/goose/v3/cmd/goose@v3.27.1
+GOOSE_CMD  = $(GOOSE) -dir $(MIGRATIONS) sqlite3 $(DB)
+
+ifeq ($(OS),Windows_NT)
+	RM = cmd /C if exist "$(DB)" del /Q "$(DB)"
+else
+	RM = rm -f $(DB)
+endif
+
+.PHONY: help
+.PHONY: migrate migrate-up migration
+.PHONY: rollback rollback-to migrate-down
+.PHONY: migrate-status migrate-version migrate-reset migrate-create
+.PHONY: sqlc test run
 
 help:
-	@echo "BookHub targets:"
-	@echo "  make db-init   - create tables in $(DB) from $(SCHEMA)/*.sql"
-	@echo "  make db-reset  - delete $(DB) and re-init"
-	@echo "  make sqlc      - regenerate sqlcgen from SQL"
-	@echo "  make test      - go test ./..."
-	@echo "  make run       - db-init + TUI"
+	@echo "BookHub — database (goose CLI)"
+	@echo "  make migrate          goose up"
+	@echo "  make migrate-up       same as migrate"
+	@echo "  make migrate-status   goose status"
+	@echo "  make migrate-version  goose version"
+	@echo "  make rollback         goose down (one step)"
+	@echo "  make rollback-to VERSION=0   goose down-to"
+	@echo "  make migrate-reset    delete $(DB) + migrate"
+	@echo "  make migrate-create NAME=add_notes"
+	@echo "  make run              migrate + TUI"
+	@echo "  make sqlc / make test"
+	@echo "  DB=$(DB)  (set DBPATH or DB to override)"
 
-db-init:
-	go run ./cmd/migrate -db $(DB) -dir $(SCHEMA)
+migrate migrate-up migration db-init:
+	$(GOOSE_CMD) up
 
-db-reset:
-	-$(RM) $(DB)
-	$(MAKE) db-init
+rollback migrate-down db-down:
+	$(GOOSE_CMD) down
+
+rollback-to:
+ifndef VERSION
+	$(error Set VERSION, e.g. make rollback-to VERSION=0)
+endif
+	$(GOOSE_CMD) down-to $(VERSION)
+
+migrate-status db-status:
+	$(GOOSE_CMD) status
+
+migrate-version:
+	$(GOOSE_CMD) version
+
+migrate-reset db-reset:
+	-$(RM)
+	$(MAKE) migrate-up
+
+migrate-create:
+ifndef NAME
+	$(error Usage: make migrate-create NAME=add_book_notes)
+endif
+	go run github.com/pressly/goose/v3/cmd/goose@v3.27.1 -dir $(MIGRATIONS) create $(NAME) sql
 
 sqlc:
 	sqlc generate
@@ -24,5 +69,5 @@ sqlc:
 test:
 	go test ./... -count=1
 
-run: db-init
+run: migrate-up
 	go run ./cmd/bookcli

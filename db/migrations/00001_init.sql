@@ -1,4 +1,5 @@
-CREATE TABLE IF NOT EXISTS books (
+-- +goose Up
+CREATE TABLE books (
     id          TEXT PRIMARY KEY,
     title       TEXT NOT NULL,
     author_id   TEXT NOT NULL,
@@ -8,11 +9,11 @@ CREATE TABLE IF NOT EXISTS books (
     score       INTEGER NOT NULL CHECK (score >= 0 AND score <= 5)
 );
 
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE users (
     id TEXT PRIMARY KEY
 );
 
-CREATE TABLE IF NOT EXISTS loans (
+CREATE TABLE loans (
     book_id     TEXT NOT NULL,
     user_id     TEXT NOT NULL,
     loan_date   TEXT NOT NULL,
@@ -23,5 +24,10 @@ CREATE TABLE IF NOT EXISTS loans (
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_loans_book_status
-    ON loans(book_id, status);
+CREATE INDEX idx_loans_book_status ON loans(book_id, status);
+
+-- +goose Down
+DROP INDEX IF EXISTS idx_loans_book_status;
+DROP TABLE IF EXISTS loans;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS books;

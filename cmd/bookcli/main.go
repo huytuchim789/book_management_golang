@@ -8,12 +8,14 @@ import (
 	"go-workshop/go_prj/internal/adapter/cli"
 	"go-workshop/go_prj/internal/adapter/persistence/sqlite"
 	"go-workshop/go_prj/internal/adapter/tui"
+	"go-workshop/go_prj/internal/config"
 	"go-workshop/go_prj/internal/domain"
 	"go-workshop/go_prj/internal/usecase"
 )
 
 func main() {
-	dbPath := envOr("BOOKHUB_DB", "bookhub.db")
+	config.Load()
+	dbPath := config.DBPath()
 
 	db, err := sqlite.Open(dbPath)
 	if err != nil {
@@ -42,13 +44,6 @@ func main() {
 	if err := tui.Run(books, users, sessionUserID); err != nil {
 		log.Fatal(err)
 	}
-}
-
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
 }
 
 func startSession(users *usecase.UserService) string {
